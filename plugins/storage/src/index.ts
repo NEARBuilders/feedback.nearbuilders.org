@@ -77,7 +77,13 @@ export default createPlugin({
 
   createRouter: (builder) => {
     const requireNearAccount = builder.middleware(async ({ context, next }) => {
-      if (!context.near?.primaryAccountId) {
+      const linkedAccountIds = (context.near?.linkedAccounts ?? [])
+        .map((account: { accountId?: string | null }) => account.accountId)
+        .filter((id): id is string => Boolean(id));
+      // Posting feedback accepts any linked account, so uploads must too: a user with a
+      // linked wallet but no primary one used to post fine and fail every image upload.
+      const primary = context.near?.primaryAccountId ?? linkedAccountIds[0];
+      if (!primary) {
         throw new ORPCError("UNAUTHORIZED", {
           message: "NEAR wallet required",
           data: {
@@ -88,11 +94,8 @@ export default createPlugin({
       }
       // New uploads are keyed on the primary account; assets uploaded under any other linked
       // account stay the caller's (#224).
-      const linkedAccountIds = (context.near.linkedAccounts ?? [])
-        .map((account: { accountId?: string | null }) => account.accountId)
-        .filter((id): id is string => Boolean(id));
       return next({
-        context: { uploaderAccountId: context.near.primaryAccountId, linkedAccountIds },
+        context: { uploaderAccountId: primary, linkedAccountIds },
       });
     });
 
