@@ -3,6 +3,23 @@ import { toast } from "sonner";
 
 import { useApiClient } from "@/app";
 
+// Mirrors the storage plugin's limits in bos.app.ts; the server still enforces them.
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+export const ALLOWED_UPLOAD_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+
+/** A user-facing reason the file can't be uploaded, or null when it's fine to try. */
+export function uploadProblem(file: { name: string; type: string; size: number }): string | null {
+  const type = (file.type || "image/png").toLowerCase();
+  if (!ALLOWED_UPLOAD_TYPES.includes(type)) {
+    return "Only PNG, JPEG, WebP or GIF images can be uploaded.";
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    const mb = (file.size / (1024 * 1024)).toFixed(1);
+    return `This image is ${mb} MB; the limit is ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB. Resize or compress it and try again.`;
+  }
+  return null;
+}
+
 export interface UploadedFile {
   id: string;
   url: string;
@@ -21,6 +38,11 @@ export function useFileUpload() {
       setUploading(true);
       try {
         for (const file of filesToUpload) {
+          const problem = uploadProblem(file);
+          if (problem) {
+            toast.error(`Can't upload ${file.name}`, { description: problem, duration: 10000 });
+            continue;
+          }
           try {
             const contentType = file.type || "image/png";
             const uploadReq = await apiClient.storage.requestUpload({
@@ -45,6 +67,7 @@ export function useFileUpload() {
           } catch (error) {
             toast.error(`Failed to upload ${file.name}`, {
               description: error instanceof Error ? error.message : "Upload failed",
+              duration: 10000,
             });
           }
         }
