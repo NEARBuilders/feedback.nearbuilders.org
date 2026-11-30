@@ -103,6 +103,24 @@ describe("Storage plugin", () => {
     expect(r2.generatePresignedPutUrl).not.toHaveBeenCalled();
   });
 
+  it("uploads for a user whose linked account has no primary flag", async () => {
+    const client = loaded.createClient({
+      near: {
+        primaryAccountId: null,
+        hasNearAccount: true,
+        linkedAccounts: [
+          { accountId: "bob.near", network: "mainnet", publicKey: "", isPrimary: false },
+        ],
+      },
+    });
+    const result = await client.requestUpload({
+      filename: "a.png",
+      contentType: "image/png",
+      sizeBytes: 1024,
+    });
+    expect(result.key.startsWith("feedback/bob.near/")).toBe(true);
+  });
+
   it("issues presigned uploads under the caller's namespace", async () => {
     const client = loaded.createClient(nearContext("alice.near"));
     const result = await client.requestUpload({
